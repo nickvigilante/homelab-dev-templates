@@ -56,6 +56,7 @@ The controller:
 ```bash
 helm install arc \
   --namespace arc-systems --create-namespace \
+  --version 0.14.2 \
   oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller
 ```
 
@@ -64,6 +65,7 @@ The scale set. `$GH_RUNNER_TOKEN` is a fine-grained PAT scoped to this repositor
 ```bash
 helm install arc-runner-set \
   --namespace arc-runners --create-namespace \
+  --version 0.14.2 \
   --set githubConfigUrl="https://github.com/nickvigilante/homelab-dev-templates" \
   --set githubConfigSecret.github_token="$GH_RUNNER_TOKEN" \
   --set minRunners=0 \
@@ -92,6 +94,43 @@ kubectl run coder-reach-check --rm -it --restart=Never \
   --namespace arc-runners --image=curlimages/curl -- \
   curl -fsS --max-time 10 https://coder.vigihome.net/healthz
 ```
+
+## Rotate the runner token
+
+The runner PAT expires, commonly after 90 days.
+When it does, nothing alerts on the runner itself.
+With `minRunners=0` the first symptom is a `template-push.yml` job that waits forever for a runner.
+
+Recognise it by the listener pod crash-looping, with a fresh age every few seconds:
+
+```bash
+kubectl get pods -n arc-systems
+kubectl logs -n arc-systems -l actions.github.com/scale-set-name=arc-runner-set --tail=50 | grep -i 'bad credentials'
+```
+
+A dead token logs `failed to get runner registration token (401 Unauthorized): Bad credentials`.
+
+Create a new fine-grained PAT with the same settings as the install: this repository only, `Administration: read & write`.
+Then change only the token.
+Do not re-run the install script for this, and do not run `helm upgrade` without `--version`:
+
+```bash
+read -rs GH_RUNNER_TOKEN
+helm upgrade arc-runner-set -n arc-runners \
+  --version 0.14.2 --reuse-values \
+  --set githubConfigSecret.github_token="$GH_RUNNER_TOKEN" \
+  oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set
+unset GH_RUNNER_TOKEN
+```
+
+The listener pod is recreated on its own.
+Confirm it stays up, and that its log reaches `Handling initial session statistics` instead of the 401:
+
+```bash
+kubectl get pods -n arc-systems
+```
+
+Set a calendar reminder about two weeks before the new token's expiry date.
 
 ## Secrets
 
