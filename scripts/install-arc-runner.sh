@@ -17,6 +17,9 @@ CONTROLLER_NS="arc-systems"
 RUNNER_NS="arc-runners"
 SCALE_SET="arc-runner-set"
 CODER_HEALTHZ="https://coder.vigihome.net/healthz"
+# Both charts release in lockstep. Pinned so a re-run cannot silently drift the
+# chart and its bundled images; bump deliberately, then re-run.
+ARC_CHART_VERSION="0.14.2"
 
 die() {
   printf 'error: %s\n' "$*" >&2
@@ -94,6 +97,7 @@ printf '\n'
 step "Installing the ARC controller into ${CONTROLLER_NS}"
 helm upgrade --install arc \
   --namespace "$CONTROLLER_NS" --create-namespace \
+  --version "$ARC_CHART_VERSION" \
   oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller
 
 step "Installing the ${SCALE_SET} scale set into ${RUNNER_NS}"
@@ -102,6 +106,7 @@ step "Installing the ${SCALE_SET} scale set into ${RUNNER_NS}"
 # long-lived Deployment runner would not give you.
 helm upgrade --install "$SCALE_SET" \
   --namespace "$RUNNER_NS" --create-namespace \
+  --version "$ARC_CHART_VERSION" \
   --set githubConfigUrl="$REPO_URL" \
   --set githubConfigSecret.github_token="$GH_RUNNER_TOKEN" \
   --set minRunners=0 \
